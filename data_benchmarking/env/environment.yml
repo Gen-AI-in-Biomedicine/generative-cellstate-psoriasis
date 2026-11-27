@@ -1,0 +1,30 @@
+# Main project environment (QC, annotation, baselines, scVI, our model).
+#   conda env create -f env/environment.yml -p $CLASS_DIR/envs/psor
+# scNODE's own repo pins Python 3.7 / torch 1.13; try its code in this env first
+# (it only needs torchdiffeq + standard libs). Fall back to a separate env only if it breaks.
+name: psor
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - torch>=2.2            # on PSC GPU nodes the default CUDA wheel works with module-free install
+      - scanpy>=1.10          # includes sc.pp.scrublet
+      - scikit-image          # scrublet needs it to pick its doublet threshold
+      - anndata
+      - scikit-misc           # needed for seurat_v3 HVGs
+      - igraph
+      - leidenalg
+      - scvi-tools            # week 3 scVI latent
+      - torchdiffeq           # scNODE neural ODE
+      - geomloss              # Sinkhorn W2, same as scNODE eval
+      - pot                   # exact OT + OT interpolation baseline
+      - celltypist            # optional annotation cross-check
+      - decoupler             # pathway / TF activity (RQ2)
+      - pydeseq2              # pseudobulk DE ground truth
+      - natsort
+      - tabulate
+      - seaborn
+      - jupyterlab
