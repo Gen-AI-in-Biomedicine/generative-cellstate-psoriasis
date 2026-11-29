@@ -97,6 +97,12 @@ def run_split(adata, split_col, roles, seeds, n_pcs, latent_dir):
         g0 = G[start]
         for seed in range(seeds):
             rng = np.random.default_rng(seed)
+            # Draw the reference halves FIRST, so they are identical to 09_scvi_baseline.py and to
+            # any model scored by the protocol in BASELINE_PARAMETERS.md. Every comparison uses the
+            # SAME reference half and equal sample sizes, because empirical W2 shrinks with n.
+            perm = rng.permutation(n)
+            half_a, half_b = true_g[perm[: n // 2]], true_g[perm[n // 2:]]
+            k = len(half_a)
             preds = {"copy_start": sample_rows(g0, n, rng)}
 
             if split_col.startswith("lopo"):
@@ -124,11 +130,6 @@ def run_split(adata, split_col, roles, seeds, n_pcs, latent_dir):
                 else:
                     preds["copy_last_train"] = sample_rows(g1, n, rng)
 
-            # Every comparison uses the SAME reference half of the real cells and equal sample
-            # sizes, because empirical W2 shrinks with n; otherwise the floor isn't comparable.
-            perm = rng.permutation(n)
-            half_a, half_b = true_g[perm[: n // 2]], true_g[perm[n // 2:]]
-            k = len(half_a)
             floor = {**evaluate(pca.transform(half_b), pca.transform(half_a), seed, "pca_"),
                      **evaluate(half_b, half_a, seed, "gene_")}
             rows.append({"split": split_col, "target_day": target_day, "baseline": "noise_floor",

@@ -12,6 +12,8 @@ dependencies:
   - pip:
       - torch>=2.2            # on PSC GPU nodes the default CUDA wheel works with module-free install
       - scanpy>=1.10          # includes sc.pp.scrublet
+      - pynndescent<0.7       # 0.7 returns csr_array, which breaks neighbors/scrublet in scanpy 1.11 (Python 3.11)
+      - umap-learn<0.6        # 0.6 needs pynndescent>=0.7; 0.5.12 matches the pin above
       - scikit-image          # scrublet needs it to pick its doublet threshold
       - anndata
       - scikit-misc           # needed for seurat_v3 HVGs

@@ -1,18 +1,19 @@
 # Baseline parameters and evaluation protocol
 
 How the PCA and scVI baselines were run, so models and loss ablations can be scored the same way.
-Everything lives on Bridges-2 under `/ocean/projects/cis260266p/wankhede/`.
+Everything lives on NCSA Delta under `/u/mwankhede/psoriasis/` (Bridges-2 is offline for PSC's datacenter move;
+the dataset was rebuilt on Delta from the same GEO files with the same code).
 
 ## 1. Data
 
 | What | Where / value |
 |---|---|
-| Main file | `psoriasis/data/processed/gse228421_labelled.h5ad` |
-| Cells | 159,532 cells, 18 samples (P3 day-0 duplicate removed, clusters 13 and 20 removed) |
+| Main file | `data/processed/gse228421_labelled.h5ad` |
+| Cells | 159,113 cells, 18 samples (P3 day-0 duplicate removed; 4 doublet-like clusters removed, see `labels/cluster_labels_delta_v2.csv`) |
 | `X` and `layers["counts"]` | raw UMI counts |
 | `layers["lognorm"]` | `normalize_total(target_sum=1e4)` then `log1p` (same as scNODE's preprocessing) |
 | Useful `obs` columns | `patient` (P1–P5), `day` (0, 3, 14), `site` (L / NL), `sample`, `celltype`, `leiden` |
-| Splits | `psoriasis/data/processed/splits.csv`, one column per split |
+| Splits | `data/processed/splits.csv`, one column per split |
 
 QC that produced this file: barcodes with ≥200 genes; per-sample gene floor at the dip between low-quality
 and real cells (250–1,200, default 500); 5-MAD outliers on log counts and log genes; mito > 20% or 3 MADs
@@ -94,29 +95,28 @@ Report mean ± sd over seeds 0–2, next to the noise floor. For LOPO, give the 
 Compare each scVI row with `scvi_recon_start`, not the PCA `copy_start`: decoding through scVI pulls cells
 slightly toward the average, which flatters every scVI row a little.
 
-### Known issue
+### Reference halves (fixed)
 
-The two scripts draw the reference halves in a different order. 09 draws `perm` first, while 05
-draws the baseline predictions first and `perm` after. So the PCA rows and scVI rows were scored against different random
-halves of the same test cells. Means over 3 seeds are close, but for exact comparability **use the step-3 order
-(permutation first, from a fresh `default_rng(seed)`)**. 05 will be rerun with that order.
+The Bridges-2 runs of 05 drew the baseline predictions before the reference halves, while 09 drew the
+halves first, so PCA and scVI rows were scored against different random halves. 05 now draws the halves
+first, like 09 and step 3 above, so every method (baselines and models) is scored against identical cells.
 
 ## 4. Environment and compute
 
 | What | Value |
 |---|---|
-| Python env | `/ocean/projects/cis260266p/wankhede/envs/psor` (Python 3.11) |
-| torch | `2.14.1+cu126` (the CUDA 13 wheels have no V100 kernels) |
-| GPU | `GPU-shared`, `--gres=gpu:v100-32:1`, account `cis260266p` |
+| Python env | `/u/mwankhede/psoriasis/envs/psor` (Python 3.11; see `env/environment.yml` for the version pins) |
+| torch | `2.15.0` (CUDA 13.2 build) |
+| GPU | `gpuA40x4` / `gpuA100x4`, `--gpus-per-node=1`, account `bjvz-delta-gpu` |
 | Seeds | `SEED = 0` (HVGs, PCA, model init); evaluation seeds 0, 1, 2 |
 
 Job pattern (call the env's Python by full path, and set the data and results roots):
 
 ```bash
-PY=/ocean/projects/cis260266p/wankhede/envs/psor/bin/python
-ROOTS="PSO_DATA_ROOT=/ocean/projects/cis260266p/wankhede/psoriasis/data PSO_RESULTS_ROOT=<your results folder>"
-sbatch --wrap "$ROOTS $PY scripts/09_scvi_baseline.py --splits tp_holdout_d3" \
-  -p GPU-shared --gres=gpu:v100-32:1 -t 02:00:00 -A cis260266p -J scvi_d3 -o logs/scvi_d3-%j.out
+PY=/u/mwankhede/psoriasis/envs/psor/bin/python
+ROOTS="PSO_DATA_ROOT=/u/mwankhede/psoriasis/data PSO_RESULTS_ROOT=<your results folder>"
+sbatch -A bjvz-delta-gpu -p gpuA40x4,gpuA100x4 --gpus-per-node=1 --cpus-per-task=8 --mem=64g -t 02:00:00 \
+  -J scvi_d3 -o logs/scvi_d3-%j.out --wrap "$ROOTS $PY scripts/09_scvi_baseline.py --splits tp_holdout_d3"
 ```
 
 Point `PSO_RESULTS_ROOT` at your own folder so runs don't overwrite each other's results.

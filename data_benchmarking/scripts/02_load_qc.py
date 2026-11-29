@@ -191,13 +191,11 @@ def qc(adata: ad.AnnData, args) -> ad.AnnData:
 
 def doublets(adata: ad.AnnData) -> ad.AnnData:
     # scanpy >= 1.10 ships scrublet; run it per sample since doublets form within a 10x lane.
-    try:
-        sc.pp.scrublet(adata, batch_key="sample", random_state=C.SEED)
-    except Exception as e:  # tiny samples can make scrublet fail; keep going and flag it
-        print(f"[warn] scrublet failed ({e}); marking no doublets")
-        adata.obs["doublet_score"] = np.nan
-        adata.obs["predicted_doublet"] = False
-        return adata
+    # Some scanpy/anndata/scipy combinations break scrublet on sparse *arrays* (csr_array),
+    # so hand it a classic csr_matrix. If scrublet still fails, stop the job: silently keeping
+    # every doublet would contaminate all downstream results.
+    adata.X = sp.csr_matrix(adata.X)
+    sc.pp.scrublet(adata, batch_key="sample", random_state=C.SEED)
     # Scrublet picks its threshold per sample from a bimodal score histogram. When it can't
     # find one it calls nothing, so fall back to a fixed score cutoff for those samples.
     adata.obs["predicted_doublet"] = adata.obs["predicted_doublet"].astype(bool)
