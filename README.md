@@ -1,162 +1,111 @@
-# Generative Modeling of Cell-State Transitions in Psoriasis
+# Psoriasis cell-state transitions: data + benchmarking track (Mrunmayee)
 
-**Shailja Dhanuka, Nikita Rajesh, Mrunmayee Wankhede**
-CMU Generative AI in Biomedicine — Course Project
+Starter code for weeks 1–2 of the plan: download, QC, annotation, frozen splits, shared
+metrics and PCA baselines for **GSE228421**. Everything has been run end-to-end on a
+simulated dataset that mimics the GEO file layout; it has **not** yet touched the real data.
 
----
+## Run order
 
-## Project Overview
-
-This project applies generative representation learning to longitudinal single-cell RNA-sequencing (scRNA-seq) data from psoriasis patients undergoing treatment. The goal is to learn a low-dimensional latent representation of cells and model how cell populations move through that space across disease and treatment time points, without paired measurements of the same cells across time.
-
-The model is evaluated on three research questions:
-- **RQ1**: Do predicted post-treatment cells match the real cell distribution (Wasserstein-2, MMD)?
-- **RQ2**: Do predicted cells recover treatment-associated genes and pathways?
-- **RQ3**: Do predicted cells move toward a healthier (non-lesional) state?
-
----
-
-## Dataset
-
-**GEO accession: GSE228421** (Francis et al. 2024, *Nature Communications* 15:913)
-
-- 5 psoriasis patients treated with risankizumab (IL-23 inhibitor)
-- Lesional skin biopsies at **Day 0, Day 3, and Day 14** post-treatment; non-lesional skin at Day 0
-- Dermis and epidermis mixed 1:1 before sequencing
-- All 5 patients were confirmed responders (PASI reduced to ~25–50% of baseline by week 16)
-
-**After QC** (empty droplet filtering, low-quality cell removal, doublet detection via Scrublet, MAD outlier filters):
-- 180,754 cells retained across 20 samples (~6,000–12,400 per sample)
-- 12 annotated cell types + KC_other (Leiden clustering, 26 clusters)
-- Median mitochondrial fraction 3.8–8.5% per sample
-
-**Data integrity note:** GEO's Patient 3 Day-0 files (lesional and non-lesional) are a re-sequencing of Patient 2's Day-0 library (100% barcode overlap, r=1.000 per-cell UMI correlation, pseudobulk r=0.9997). Both P3 Day-0 files are excluded. P3 contributes Day 3 and Day 14 as training data only and has no leave-one-patient-out fold (4 folds, not 5).
-
-**Processed data location (Bridges-2):**
-```
-/ocean/projects/cis260266p/wankhede/psoriasis/data/processed/
-  gse228421_labelled.h5ad   # clean, labelled cells; P3 Day-0 excluded
-  splits.csv                # train/start/test role for every cell, every split
-  scnode_input.h5ad         # data formatted for scNODE input
-  latent/pca_*.npz          # PCA latents per split
-  latent/scvi_*.npz         # scVI latents per split
+```bash
+bash psc/setup_psc.sh                      # once, on a Bridges-2 login node
+bash scripts/01_download_gse228421.sh      # ~2.5 GB, login node
+sbatch psc/preprocess.slurm                # or run 02 -> 05 by hand the first time (recommended)
 ```
 
----
-
-## Evaluation Splits
-
-| Split | Train on | Predict | Task |
-|---|---|---|---|
-| `tp_holdout_d3` | Day 0 + Day 14, all patients | Day 3 | Filling a missing time point (main task) |
-| `forecast_d14` | Day 0 + Day 3 | Day 14 | Forecasting |
-| `lopo_P1/P2/P4/P5` | Other patients, all days | Held-out patient's Day 3 and Day 14 from their Day 0 | New patient generalization |
-
-Primary metric: **PCA-space Wasserstein-2** (lower is better), reported alongside a noise floor (two halves of real test cells compared to each other). Gene-space W2 is secondary as it rewards over-smoothed predictions.
-
----
-
-## Baseline Results
-
-| Task | Noise floor | "No change" | Best simple method | Gap closed |
-|---|---|---|---|---|
-| Day-3 holdout | 6.84 | 8.15 | 7.88 (OT interpolation, PCA) | 21% |
-| Day-14 forecast | 6.46 | 9.90 | 8.62 (use Day-3 cells) | 37% |
-| New patient, Day 3 | 6.37 | 10.18 | 10.13 (average shift, scVI) | 1% |
-| New patient, Day 14 | 6.10 | 13.22 | none beats "no change" | 0% |
-
-No simple method predicts a new patient's Day 14 — this is the gap the trained model needs to close.
-
----
-
-## Modified Files
-
-### `scNODE/optim/loss_func.py`
-
-**What changed:** Two new loss functions added after the original `MSELoss` and `SinkhornLoss`.
-
-**Why:** The original scNODE uses MSE for VAE reconstruction (pre-training) and Sinkhorn/Wasserstein for ODE distribution matching (main training). Both are ablation targets for this psoriasis application.
-
-| Function | Purpose |
-|---|---|
-| `NegBinLoss(true_obs, mu, theta)` | Negative Binomial NLL as a replacement reconstruction loss. scRNA-seq data is count-based and overdispersed; NB is the generative model used by scVI and is more appropriate than Gaussian/MSE. Uses the lgamma formulation so it also works on log-normalized expression. `theta` is a learned per-gene dispersion parameter. |
-| `NonLesionalAlignmentLoss(latent_seq, nonlesional_centroid)` | Auxiliary loss pulling predicted latents at the final time point toward the non-lesional Day-0 centroid in latent space. Directly optimizes for RQ3. Non-lesional cells are held out of training (no data leakage) and used only as a healthy reference direction. |
-
-
----
-
-### `scNODE/optim/layer_arch_ablation.py`
-
-**What changed:** Added three encoder–decoder architectural variants built on the original `LinearVAENet` and `LinearNet` classes. Changes are restricted to hidden layers; the VAE output heads, decoder output layer, and neural ODE remain unchanged.
-
-**Why:** The original scNODE uses fully connected networks to compress gene expression into latent representations. We investigate whether small modifications to normalization, regularization, and activation functions improve representation learning and generalization on the five-patient psoriasis dataset.
-
-| Variant | Modification | Motivation |
+| Script | Produces | Week |
 |---|---|---|
-| `layernorm` | Adds `nn.LayerNorm` after hidden linear transformations, before activation | Layer Normalization (Ba et al., 2016) can stabilize activations and optimization independently of minibatch statistics. |
-| `dropout` | Adds `nn.Dropout` after hidden activations | Dropout (Srivastava et al., 2014) reduces co-adaptation and may limit overfitting to patient-specific transcriptional patterns. |
-| `gelu` | Replaces hidden activations with `nn.GELU` | GELU (Hendrycks and Gimpel, 2016) provides a smooth, input-dependent nonlinearity that may improve learned representations. |
+| `02_load_qc.py` | `gse228421_qc.h5ad`, per-sample QC table + violins | 1 |
+| `03_annotate.py` | `gse228421_annot.h5ad`, draft cell-type labels, UMAPs, marker dotplot | 1 |
+| `04_make_splits.py` | `splits.csv` (frozen), `scnode_input.h5ad` | 2 |
+| `05_pca_baselines.py` | `baseline_table.md`, train-fit PCA latents in `data/processed/latent/` | 2 |
+| `src/metrics.py` | Sinkhorn W2 (scNODE settings), exact W2, MMD | shared |
+| `src/scnode_adapter.py` | loader so scNODE's benchmark script runs on our data | 4 |
 
-All variants preserve the original encoder's `(mu, std)` interface and the decoder's output dimensions, allowing integration without modifying `dynamic_model.py` or the loss functions.
+**Allocation:** `cis260266p` (11-781 class). It is GPU-only and both the GPU hours and the
+Ocean storage are shared by the whole class, so every job, even CPU-only QC, goes to
+`GPU-shared` with a tight time limit.
 
----
+**Storage:** everything lives in `/ocean/projects/cis260266p/$USER`. Do not use `$PROJECT`:
+on this account it points to a different (lab) allocation.
 
-### `scNODE/optim/running_arch_ablation.py`
+**First run: do it interactively** (`interact -p GPU-shared --gres=gpu:v100-32:1 -t 01:00:00 -A cis260266p` or a Jupyter session) and
+look at `results/qc/qc_violins_pre.png` before trusting the default thresholds
+(mito cap 20%, 5-MAD on counts/genes, scrublet per sample).
 
-**What changed:** Created a separate copy of the existing training and model-construction code, adding architecture selection to `constructscNODEModel`. The existing training procedure and loss-function options are retained.
+## What the data actually is (checked on GEO)
 
-**Why:** To evaluate encoder–decoder architecture changes independently of loss modifications, while preserving the original scNODE implementation for direct comparison.
+**GSE228421**: 5 patients with severe psoriasis on **risankizumab (anti-IL-23)**.
+20 samples: per patient, day 0 lesional + day 0 non-lesional, day 3 lesional, day 14 lesional.
+Processed 10x matrices only (raw reads are in dbGaP). Paper: PMID 38291032.
 
-| Parameter | Default | Ablation values | Effect |
-|---|---|---|---|
-| `architecture` | `"baseline"` | `"layernorm"`, `"dropout"`, `"gelu"`, `"residual"` | Selects the encoder–decoder architecture while retaining the neural ODE. |
-| `dropout_p` | `0.1` | `0.1`, `0.2` | Controls dropout probability when `architecture="dropout"`. |
-| `latent_dim` | Existing required argument | `16`, `32`, `64` | Tests whether latent representation capacity affects reconstruction and temporal prediction. |
+Consequences for the project:
+- **No IL-17A arm here.** The "IL-17A vs IL-23" extension can only come from GSE278330 or another dataset.
+- **Non-lesional skin exists only at day 0.** It's the natural "healthy" target for RQ3 and is
+  kept out of every training split (`ref_nl` role).
+- 5 patients means LOPO = 5 folds of 1 patient each: report per-fold numbers, not just means.
 
-Architecture experiments will retain the original reconstruction and distribution-matching objectives, with training settings and evaluation splits held fixed. Each modification will initially be evaluated independently.
+**GSE278330**: I couldn't open the GEO page from here (NCBI blocked the request). Before
+week 2, check: which drug(s), skin vs blood, which time points, whether each patient has a
+before/after pair, and file format. If it's IL-23 only too, raise it with the team early.
 
-Initial synthetic-data tests verified compatible encoder/decoder output shapes and gradient propagation. Full training and held-out predictive evaluation remain pending.
 
----
+## Data-integrity findings (GSE228421 as deposited on GEO)
 
-### `scNODE/optim/running.py`
+1. **Unfiltered matrices.** GEO has raw 10x matrices (~2M barcodes/sample, mostly empty droplets).
+   02_load_qc.py drops barcodes with <200 genes, then a per-sample valley cutoff removes the
+   remaining low-quality bump.
+2. **Duplicated library.** P3 day-0 lesional and non-lesional (GSM7120457/58) are a ~46%-depth
+   re-sequencing of P2 day-0 (GSM7120453/54): 100% shared cell barcodes, per-cell UMI r = 1.000,
+   pseudobulk r = 0.9997 (07_duplicate_check.py). Genetic markers say the library is P2's
+   (GSTM1-null, like P2 day 3/14; P3 day 3/14 express GSTM1) (08_identity_check.py).
+   P3's day 0 is therefore missing. Both GSMs are in `EXCLUDE_GSMS` (src/config.py) and are
+   removed when labels are finalised. P3 keeps day 3 + day 14 as training data but is never a
+   test target, and has no LOPO fold. Authors contacted for the correct files.
+3. **Ambient RNA.** S100A8/9 in fibroblasts/endothelial/T cells of lesional samples is ~1-7% of
+   the keratinocyte level (06_sanity_checks.py). Present but too small to drive keratinocyte signals.
+4. **Design notes from the paper (Francis et al. 2024).** Dermal and epidermal suspensions were
+   mixed 1:1, so cell-type proportions are set by design. All 5 patients cleared by week 16
+   (responders only). Libraries were sequenced on NextSeq and NovaSeq.
 
-**What changed:** `scNODETrainWithPreTrain` accepts four new optional parameters; all default to the original scNODE behavior so existing calls are unaffected.
+## Splits (frozen in `splits.csv`, one column per split)
 
-**Why:** To run the three ablation experiments without duplicating the training loop.
+Roles: `train`, `start` (initial population, also training data), `test`, `ref_nl`, `unused`.
 
-| Parameter | Default | Ablation values | Effect |
-|---|---|---|---|
-| `recon_loss` | `"mse"` | `"nb"` | Switches VAE pre-training reconstruction loss from MSE to Negative Binomial NLL; creates a learnable `log_theta` per-gene dispersion and adds it to the pre-training optimizer |
-| `blur` | `0.05` | `0.01`, `0.5` | Controls the Sinkhorn smoothing bandwidth in both the OT loss and dynamic regularization. Lower = sharper distribution matching; higher = more smoothing. Previously hardcoded to 0.05. |
-| `nonlesional_ref` | `None` | `torch.FloatTensor` of non-lesional Day-0 gene expression | At each training step, encodes the reference cells through the current encoder to get a live centroid, then adds `align_coeff * NonLesionalAlignmentLoss` to the total loss |
-| `align_coeff` | `0.1` | tunable | Weight for the non-lesional alignment loss |
+- `tp_holdout_d3`: train D0 + D14 for all patients, predict D3 (interpolation; the proposal's main task)
+- `forecast_d14`: train D0 + D3, predict D14 (extrapolation; harder)
+- `lopo_P1..P5`: train on 4 patients at all days; push the held-out patient's D0 forward to D3 and D14
 
-The per-iteration loss log is extended from 3 entries to 4: `[total, ot, dynamic_reg, align]`.
+Every model, ours included, should read this file rather than re-splitting.
 
----
+## Baselines and how to read the numbers
 
-## Ablation Summary
+`copy_start`, `copy_end`, `mixture`, `mean_shift`, `ot_interp` (exact-OT displacement
+interpolation, the Schiebinger-style reference), and `noise_floor` (two halves of the real test
+cells against each other). All metrics are computed against the same half of the real cells,
+at equal sample sizes, in a train-fit PCA space and in HVG gene space.
 
-| Ablation | Parameter to change | Biological motivation |
-|---|---|---|
-| NB reconstruction loss | `recon_loss="nb"` | scRNA-seq counts are overdispersed; NB is the correct generative model |
-| Sinkhorn blur (less smoothing) | `blur=0.01` | Tests whether sharper OT matching improves cell distribution prediction |
-| Sinkhorn blur (more smoothing) | `blur=0.5` | Tests whether looser matching prevents overfitting on the small dataset (5 patients) |
-| Non-lesional alignment | `nonlesional_ref=<tensor>` | Encodes the biological prior that treated cells should move toward healthy states |
-| Layer Normalization | `architecture="layernorm"` | Stabilizes hidden activations and may improve representation learning. |
-| Dropout | `architecture="dropout"`, `dropout_p=0.1/0.2` | Reduces overfitting to patient-specific transcriptional patterns and may improve generalization. |
-| GELU activation | `architecture="gelu"` | Tests whether smoother nonlinear activations improve latent feature representations. |
-| Latent dimensionality | `latent_dim=16/32/64` | Examines the tradeoff between preserving transcriptional information and limiting model complexity. |
+Two things the simulated run already showed:
+1. **Raw W2 numbers are meaningless without the noise floor.** Two samples from the same
+   distribution in 2000-D gene space have a large W2. Report `model − noise_floor` or the ratio.
+2. **Gene-space W2 rewards smoothed predictions.** `ot_interp` averages pairs of cells, which
+   denoises them, and it scored *below* the noise floor on gene-space W2 while MMD correctly
+   flagged it as worse. A decoder that outputs mean expression will look great on that metric
+   too. Lead Table 1 with PCA-space W2 + MMD; treat gene-space W2 as secondary.
 
----
+## Decisions to raise with Shailja and Nikita
 
-## References
+- Metric space for Table 1 (see above), and one shared HVG list vs per-split HVGs (baselines refit per split to avoid leakage).
+- scNODE uses integer time indices, so day 0/3/14 becomes 0/1/2. Real-time (0, 3, 14) is a cheap ablation.
+- Patient effects: check `umap_patient.png`. If cells cluster by patient, the PCA baselines are a
+  weak reference and the scVI latent (week 3, `batch_key="patient"` or `"sample"`) matters more.
+- How cell-type-aware modelling should use `obs["celltype"]` / `obs["compartment"]`.
 
-1. Francis et al. 2024, *Nature Communications* 15:913
-2. scNODE: Jiaqi Zhang, rsinghlab/scNODE
-3. scVI: Lopez et al. 2018, *Nature Methods*
-4. Optimal-transport analysis of single-cell gene expression — Schiebinger et al. 2019, *Cell*
-5. Layer Normalization: Ba, J. L., Kiros, J. R., & Hinton, G. E. (2016). Layer Normalization. *arXiv:1607.06450*. https://arxiv.org/abs/1607.06450
-6. Dropout: Srivastava, N., Hinton, G., Krizhevsky, A., Sutskever, I., & Salakhutdinov, R. (2014). Dropout: A Simple Way to Prevent Neural Networks from Overfitting. *Journal of Machine Learning Research*, 15(56), 1929–1958. https://www.jmlr.org/papers/v15/srivastava14a.html
-7. GELU: Hendrycks, D., & Gimpel, K. (2016). Gaussian Error Linear Units (GELUs). *arXiv:1606.08415*. https://arxiv.org/abs/1606.08415
+## Week-by-week (your column of the timeline)
+
+- **Week 1** — download, QC, annotation. Fix labels by hand in
+  `results/annotation/cluster_to_celltype.csv`, rerun `03_annotate.py --labels-csv ...`.
+  Biological sanity check: the `KC_inflammatory` fraction (KRT16/S100A7-9/DEFB4A) should fall from D0 to D14.
+- **Week 2** — `04` + `05`; share `splits.csv`, `src/metrics.py`, `baseline_table.md` with the team.
+- **Week 3** — scVI baseline: train on `train`+`start` cells, same splits, same metrics; GPU via `psc/gpu_template.slurm`.
+- **Week 4** — scNODE baseline via `src/scnode_adapter.py` (clone rsinghlab/scNODE alongside this repo).
+- **Week 5–6** — full benchmark on the D3 holdout + LOPO, compare against the baselines.

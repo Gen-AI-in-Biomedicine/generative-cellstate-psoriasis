@@ -1,0 +1,30 @@
+# Reviewed cluster labels for GSE228421 (Leiden res 0.8 from 03_annotate.py, job 49392573).
+# Evidence = marker_dotplot.png. "Exclude" clusters are dropped from all downstream analysis.
+# Only valid for THIS clustering: if 03_annotate.py is rerun from scratch, cluster numbers can change.
+leiden,celltype,evidence
+0,KC_inflammatory,KRT5/14 high + S100A7/8/9 high (basal-layer inflamed KC)
+1,KC_basal,KRT5/14/15 + COL17A1 high; S100A low
+2,KC_inflammatory,S100A7/8/9 + SERPINB4 high; KRT1/10 moderate
+3,KC_inflammatory,S100A7/8/9 + SERPINB4 high; some HLA-DRA/LYZ (check: could be KC-myeloid doublets)
+4,KC_differentiated,KRT1/KRT10/KRTDAP/DMKN high; S100A moderate
+5,KC_differentiated,KRT1/KRT10/KRTDAP/DMKN high; S100A low
+6,KC_other,moderate on all KC programs; no clear state
+7,KC_basal,KRT5/14/15 + COL17A1 high; S100A low
+8,KC_inflammatory,strongest S100A7/8/9 + SERPINB4 + KRT16/17; differentiated
+9,Fibroblast,COL1A1/COL1A2/DCN/LUM/PDGFRA
+10,Fibroblast,COL1A1/COL1A2/DCN/LUM/PDGFRA
+11,Pericyte_SMC,RGS5/ACTA2/TAGLN/MYH11
+12,Fibroblast,COL1A1/COL1A2/DCN/LUM/PDGFRA
+13,Exclude,KC basal markers AND fibroblast markers together: likely doublets/ambient
+14,KC_inflammatory,KRT5/14/15 + S100A7/8/9 high (basal-layer inflamed KC)
+15,Myeloid,HLA-DRA/CD14/CD68/AIF1
+16,Myeloid,HLA-DRA/LYZ/AIF1
+17,Myeloid,HLA-DRA + CD1C (dendritic cells)
+18,Melanocyte,PMEL/MLANA/TYRP1/DCT
+19,Endothelial,PECAM1/VWF/CDH5/AQP1
+20,Exclude,KRT1/KRT10 AND COL1A1/COL1A2 together: likely doublets/ambient
+21,Lymphatic_EC,CCL21/PROX1/LYVE1
+22,T_cell,CD3D/CD3E/CD2/TRAC
+23,Myeloid,HLA-DRA/LYZ high
+24,Mast,TPSAB1/CPA3/KIT
+25,Sweat_gland,DCD/SCGB2A2/SCGB1D2
