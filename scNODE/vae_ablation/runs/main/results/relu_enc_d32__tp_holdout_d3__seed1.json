@@ -1,0 +1,75 @@
+{
+  "task": {
+    "split": "tp_holdout_d3",
+    "config": "relu_enc",
+    "latent_dim": 32,
+    "seed": 1
+  },
+  "task_id": 4,
+  "n_hvg": 2000,
+  "metrics": [
+    {
+      "target_day": 3,
+      "n_true": 18775,
+      "k": 18774,
+      "model": {
+        "pca_sinkhorn_w2": 28.95719259905087,
+        "pca_exact_w2": 8.152975276749872,
+        "pca_mmd": 0.009881157528405238,
+        "gene_sinkhorn_w2": 116.90189491798274,
+        "gene_exact_w2": 15.615797578056279,
+        "gene_mmd": 0.03778550187016638
+      },
+      "noise_floor": {
+        "pca_sinkhorn_w2": 19.05565567965138,
+        "pca_exact_w2": 6.807321893948526,
+        "pca_mmd": 9.500742049761701e-05,
+        "gene_sinkhorn_w2": 156.1627576600655,
+        "gene_exact_w2": 17.98296402314516,
+        "gene_mmd": 8.666487357888997e-05
+      },
+      "copy_start": {
+        "pca_sinkhorn_w2": 24.7883396100091,
+        "pca_exact_w2": 8.064126135510126,
+        "pca_mmd": 0.004521805788005651,
+        "gene_sinkhorn_w2": 168.9581935570608,
+        "gene_exact_w2": 18.993300826212145,
+        "gene_mmd": 0.0027191223585979474
+      }
+    }
+  ],
+  "final_loss": [
+    151.51171875,
+    150.16461181640625,
+    13.471055030822754,
+    0.0
+  ],
+  "train_minutes": 0.9443089763323466,
+  "total_minutes": 1.3378228704134623,
+  "device": "cuda",
+  "model": {
+    "enc_hidden": [
+      50
+    ],
+    "dec_hidden": [
+      50
+    ],
+    "drift_hidden": [
+      50,
+      50
+    ],
+    "dec_act": "relu",
+    "drift_act": "relu",
+    "fixed_std": 0.001,
+    "time_scale": "index"
+  },
+  "train": {
+    "pretrain_iters": 200,
+    "pretrain_lr": 0.001,
+    "epochs": 10,
+    "iters": 100,
+    "batch_size": 32,
+    "lr": 0.001,
+    "latent_coeff": 0.1
+  }
+}

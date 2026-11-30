@@ -1,0 +1,12 @@
+NVIDIA A40, 46068 MiB
+Task 5: baseline_d16__lopo_P1, seeds [0, 1, 2], on cuda
+Data ready in 43s: 2000 genes, train days [0, 3, 14] with [40332, 33155, 30505] cells, 10320 start cells, test days [3, 14]
+  seed 0 day 3: pca_exact_w2 11.500 (noise floor 6.794, copy_start 11.894), pca_mmd 0.0422
+  seed 0 day 14: pca_exact_w2 13.061 (noise floor 6.137, copy_start 14.748), pca_mmd 0.0916
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/baseline_d16__lopo_P1__seed0.json (2.3 min)
+  seed 1 day 3: pca_exact_w2 12.210 (noise floor 6.601, copy_start 11.789), pca_mmd 0.0485
+  seed 1 day 14: pca_exact_w2 13.608 (noise floor 6.186, copy_start 14.569), pca_mmd 0.1000
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/baseline_d16__lopo_P1__seed1.json (2.2 min)
+  seed 2 day 3: pca_exact_w2 11.731 (noise floor 6.783, copy_start 11.246), pca_mmd 0.0500
+  seed 2 day 14: pca_exact_w2 13.814 (noise floor 6.200, copy_start 14.515), pca_mmd 0.1139
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/baseline_d16__lopo_P1__seed2.json (2.2 min)

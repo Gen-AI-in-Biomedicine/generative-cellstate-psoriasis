@@ -1,0 +1,47 @@
+{
+  "data": {
+    "h5ad": "/projects/bjvz/psoriasis-data/gse228421_labelled.h5ad",
+    "splits": "/projects/bjvz/psoriasis-data/splits.csv",
+    "bench_dir": "/u/nrajesh2/generative-cellstate-psoriasis/data_benchmarking"
+  },
+  "model": {
+    "enc_hidden": [
+      50
+    ],
+    "dec_hidden": [
+      50
+    ],
+    "drift_hidden": [
+      50,
+      50
+    ],
+    "dec_act": "relu",
+    "drift_act": "relu",
+    "fixed_std": 0.001,
+    "time_scale": "index"
+  },
+  "train": {
+    "pretrain_iters": 200,
+    "pretrain_lr": 0.001,
+    "epochs": 10,
+    "iters": 100,
+    "batch_size": 32,
+    "lr": 0.001,
+    "latent_coeff": 0.1
+  },
+  "eval": {
+    "n_pcs": 50
+  },
+  "seeds": [
+    0
+  ],
+  "device": "auto",
+  "out_dir": "/u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/timing",
+  "tasks": [
+    {
+      "split": "lopo_P1",
+      "config": "baseline",
+      "latent_dim": 32
+    }
+  ]
+}

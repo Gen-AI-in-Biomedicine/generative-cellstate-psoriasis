@@ -10,6 +10,8 @@ Writes into the run folder:
   paired_vs_baseline.csv   each ablation minus baseline at the same latent size, matched by seed
 
 The LOPO folds are shown one by one and also averaged as "lopo (4 folds)".
+Each model also gets a "<model> recon" row: its start cells encoded and decoded
+with no ODE step, so you can see how much of the error comes from the VAE alone.
 """
 import glob
 import json
@@ -19,6 +21,7 @@ import sys
 import pandas as pd
 
 REFERENCE_ROWS = ["noise_floor", "copy_start"]   # don't depend on the model
+MODEL_ROWS = {"model": "", "vae_recon_start": " recon"}   # one of each per model
 HEADLINE = ["pca_exact_w2", "pca_mmd"]
 
 
@@ -34,7 +37,9 @@ def load_results(run_dir):
         task = result["task"]
         finished.add((task["split"], task["config"], task["latent_dim"], task["seed"]))
         for day in result["metrics"]:
-            for method in ["model"] + REFERENCE_ROWS:
+            for method in list(MODEL_ROWS) + REFERENCE_ROWS:
+                if method not in day:   # results from before the recon rows existed
+                    continue
                 row = {
                     "split": task["split"],
                     "target_day": day["target_day"],
@@ -56,11 +61,13 @@ def load_results(run_dir):
 
 
 def add_row_labels(df):
-    """Label each row as e.g. "baseline_d32", or "noise_floor" / "copy_start" for the reference rows."""
+    """Label rows as e.g. "baseline_d32" and "baseline_d32 recon", or by name for the reference rows."""
     df = df.copy()
-    is_model = df["method"] == "model"
     df["row"] = df["method"]
-    df.loc[is_model, "row"] = df.loc[is_model, "config"] + "_d" + df.loc[is_model, "latent_dim"].astype(str)
+    for method, suffix in MODEL_ROWS.items():
+        rows = df["method"] == method
+        df.loc[rows, "row"] = (df.loc[rows, "config"] + "_d" + df.loc[rows, "latent_dim"].astype(str)
+                               + suffix)
     return df
 
 
@@ -131,8 +138,8 @@ def main(run_dir):
 
     # The reference rows are the same for every model, so keep one copy of each
     df = add_row_labels(df)
-    models = df[df["method"] == "model"]
-    references = df[df["method"] != "model"].drop_duplicates(["split", "target_day", "seed", "method"])
+    models = df[df["method"].isin(list(MODEL_ROWS))]
+    references = df[df["method"].isin(REFERENCE_ROWS)].drop_duplicates(["split", "target_day", "seed", "method"])
     table = add_lopo_average(pd.concat([models, references]), metrics)
 
     summary = summarize(table, metrics)

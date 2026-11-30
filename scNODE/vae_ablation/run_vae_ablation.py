@@ -1,12 +1,15 @@
 """
 VAE architecture ablations for scNODE on the psoriasis data.
 
-We compare three encoder setups:
+We compare these encoder/decoder setups:
   baseline       the original scNODE encoder (its hidden layers are linear)
   deterministic  the encoder's std is a small constant, so it's a plain autoencoder
   relu_enc       the encoder's hidden layers use ReLU
+  dropout        dropout after the hidden layers of the encoder and decoder
 
-and try baseline at several latent sizes. Everything is scored the same way as
+and try baseline at several latent sizes. Each model is also scored with its ODE
+step skipped (the "recon" rows: start cells encoded and decoded straight back),
+which shows how much of the error comes from the VAE itself. Everything is scored the same way as
 the team's PCA / scVI baselines (data_benchmarking/BASELINE_PARAMETERS.md), using
 the team's own code for the gene/PCA space and the metrics, so our numbers can go
 in the same table.
@@ -48,6 +51,7 @@ CONFIGS = {
     "baseline":      {"architecture": "baseline",      "latent_enc_act": "none"},
     "deterministic": {"architecture": "deterministic", "latent_enc_act": "none"},
     "relu_enc":      {"architecture": "baseline",      "latent_enc_act": "relu"},
+    "dropout":       {"architecture": "dropout",       "latent_enc_act": "none"},
 }
 
 
@@ -165,6 +169,7 @@ def train_model(cells_by_day, times, config, latent_dim, model_settings, train_s
         drift_act=model_settings["drift_act"],
         ode_method="euler",
         fixed_std=model_settings["fixed_std"],
+        dropout_p=model_settings.get("dropout_p", 0.1),
         **CONFIGS[config]
     ).to(device)
 
@@ -196,6 +201,23 @@ def predict(model, start_cells, times, device):
         z0 = mu + torch.randn_like(mu) * std
         trajectory = model.obs_decoder(model.diffeq_decoder(z0, torch.tensor(times, dtype=torch.float32)))
     return trajectory[:, -1, :].double().cpu().numpy()
+
+
+def reconstruct(model, start_cells, device, seed):
+    """Encode the start cells and decode them straight back, with no ODE step.
+
+    Scoring this against the target day, like copy_start, shows how much the VAE
+    alone changes the cells. It uses its own random generator, so it doesn't
+    change any of the other numbers.
+    """
+    import torch
+    generator = torch.Generator(device=device).manual_seed(20000 + seed)
+    with torch.no_grad():
+        x = torch.tensor(start_cells, dtype=torch.float32, device=device)
+        mu, std = model.latent_encoder(x)
+        noise = torch.randn(mu.shape, generator=generator, device=device)
+        decoded = model.obs_decoder(mu + noise * std)
+    return decoded.double().cpu().numpy()
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +288,7 @@ def plan(args):
             "dec_act": args.dec_act,
             "drift_act": args.drift_act,
             "fixed_std": args.fixed_std,
+            "dropout_p": args.dropout_p,
             "time_scale": args.time_scale,
         },
         "train": {
@@ -385,6 +408,7 @@ def run(args):
             picked = start_cells[draw.choice(len(start_cells), k, replace=few_start_cells)]
             path_times = [time_of[d] for d in all_days if start_day <= d <= target_day]
             predicted = predict(model, picked, path_times, device)
+            recon = reconstruct(model, picked, device, seed)   # same start cells, no ODE step
             copy_start = start_cells[draw.choice(len(start_cells), k, replace=few_start_cells)]
 
             def score(cells):
@@ -397,13 +421,15 @@ def run(args):
                 "n_true": len(half_b),
                 "k": k,
                 "model": score(predicted),
+                "vae_recon_start": score(recon),
                 "noise_floor": score(half_a),
                 "copy_start": score(copy_start),
             }
             scores.append(day_scores)
-            print("  seed {} day {}: pca_exact_w2 {:.3f} (noise floor {:.3f}, copy_start {:.3f}), "
+            print("  seed {} day {}: pca_exact_w2 {:.3f} (recon {:.3f}, noise floor {:.3f}, copy_start {:.3f}), "
                   "pca_mmd {:.4f}".format(
                       seed, target_day, day_scores["model"]["pca_exact_w2"],
+                      day_scores["vae_recon_start"]["pca_exact_w2"],
                       day_scores["noise_floor"]["pca_exact_w2"],
                       day_scores["copy_start"]["pca_exact_w2"], day_scores["model"]["pca_mmd"]),
                   flush=True)
@@ -462,6 +488,7 @@ def main():
     p.add_argument("--dec-act", default="relu")
     p.add_argument("--drift-act", default="relu")
     p.add_argument("--fixed-std", type=float, default=1e-3)
+    p.add_argument("--dropout-p", type=float, default=0.1, help="dropout probability for the dropout config")
     # Training (scNODE's defaults)
     p.add_argument("--pretrain-iters", type=int, default=200)
     p.add_argument("--pretrain-lr", type=float, default=1e-3)

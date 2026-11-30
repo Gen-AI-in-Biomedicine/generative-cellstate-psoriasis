@@ -1,0 +1,9 @@
+NVIDIA A40, 46068 MiB
+Task 0: baseline_d16__tp_holdout_d3, seeds [0, 1, 2], on cuda
+Data ready in 44s: 2000 genes, train days [0, 14] with [40332, 40119] cells, 40332 start cells, test days [3]
+  seed 0 day 3: pca_exact_w2 8.020 (noise floor 6.623, copy_start 8.095), pca_mmd 0.0113
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/baseline_d16__tp_holdout_d3__seed0.json (1.8 min)
+  seed 1 day 3: pca_exact_w2 8.011 (noise floor 6.807, copy_start 8.064), pca_mmd 0.0125
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/baseline_d16__tp_holdout_d3__seed1.json (1.4 min)
+  seed 2 day 3: pca_exact_w2 8.337 (noise floor 6.726, copy_start 8.200), pca_mmd 0.0112
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/baseline_d16__tp_holdout_d3__seed2.json (1.4 min)

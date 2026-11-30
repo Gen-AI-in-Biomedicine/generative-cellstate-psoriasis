@@ -1,0 +1,12 @@
+NVIDIA A40, 46068 MiB
+Task 23: deterministic_d32__lopo_P5, seeds [0, 1, 2], on cuda
+Data ready in 41s: 2000 genes, train days [0, 3, 14] with [40332, 34853, 35056] cells, 10819 start cells, test days [3, 14]
+  seed 0 day 3: pca_exact_w2 9.749 (noise floor 6.454, copy_start 9.647), pca_mmd 0.0258
+  seed 0 day 14: pca_exact_w2 15.786 (noise floor 5.629, copy_start 15.934), pca_mmd 0.1456
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/deterministic_d32__lopo_P5__seed0.json (2.1 min)
+  seed 1 day 3: pca_exact_w2 9.561 (noise floor 6.324, copy_start 9.937), pca_mmd 0.0245
+  seed 1 day 14: pca_exact_w2 15.366 (noise floor 5.633, copy_start 15.702), pca_mmd 0.1348
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/deterministic_d32__lopo_P5__seed1.json (2.0 min)
+  seed 2 day 3: pca_exact_w2 9.617 (noise floor 6.418, copy_start 9.619), pca_mmd 0.0238
+  seed 2 day 14: pca_exact_w2 15.623 (noise floor 5.602, copy_start 15.783), pca_mmd 0.1391
+Saved /u/nrajesh2/generative-cellstate-psoriasis/scNODE/vae_ablation/runs/main/results/deterministic_d32__lopo_P5__seed2.json (2.0 min)

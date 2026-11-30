@@ -8,6 +8,11 @@ each against the original setup (`baseline`):
 | Latent size | `baseline` with a latent size of 16, 32 or 64 | each other |
 | Deterministic encoder (`deterministic`) | the encoder's std is fixed at 1e-3, so it's a plain autoencoder | `baseline_d32` |
 | Nonlinear encoder (`relu_enc`) | ReLU in the encoder's hidden layers (the original's are linear) | `baseline_d32` |
+| Dropout (`dropout`) | dropout after the hidden layers of the encoder and decoder (`--dropout-p`, default 0.1) | `baseline_d32` |
+
+Every model also gets a **recon** row: its start cells encoded and decoded straight back, with no ODE
+step. Comparing `baseline_d32` with `baseline_d32 recon` shows how much of the error comes from the VAE
+itself and how much from the dynamics.
 
 Each one runs on 5 splits (`tp_holdout_d3` and `lopo_P1/P2/P4/P5`) with seeds 0, 1 and 2. That's
 25 tasks, each training 3 models, submitted as one SLURM job array. To also run every config at every
@@ -33,7 +38,13 @@ python vae_ablation/run_vae_ablation.py inspect
 # 4. Check on it, then build the tables
 squeue -u $USER
 python vae_ablation/aggregate.py vae_ablation/runs/main
+
+# 5. Figures (after running aggregate.py on each run)
+python vae_ablation/make_figures.py --main vae_ablation/runs/main --long vae_ablation/runs/longtrain
 ```
+
+Tasks take about 10 minutes at the default training (about 25 at `--epochs 50`), so a short time limit
+gets them scheduled much faster on a busy cluster, e.g. `SBATCH_TIMELIMIT=00:30:00 ./vae_ablation/submit.sh main`.
 
 If some tasks fail or run out of time, run the same `submit.sh` command again. It skips anything that
 already has results.
@@ -83,4 +94,5 @@ start sooner.
 | `submit.sh` | writes the task list and submits the job array |
 | `job.sbatch` | the SLURM job for one task |
 | `aggregate.py` | turns the results into tables |
+| `make_figures.py` | the report figures: ablations vs. baseline, and training length vs. "no change" |
 | `../optim/layer_arch_ablation.py` | the encoder/decoder variants |
