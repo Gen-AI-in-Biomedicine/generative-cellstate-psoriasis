@@ -127,6 +127,13 @@ def patch_scnode_for_gpu():
             recons.append(self.obs_decoder(z))
         return latents, recons
 
+    # scNODE's encoder computes std as abs(...), which is occasionally exactly 0 for a
+    # cell in some latent dimension. scNODE builds a torch Normal from it that's never
+    # sampled from (sampling uses mean + noise * std, which is fine with 0), but torch's
+    # argument check still rejects it and crashes the run. Turning the check off
+    # changes no numbers; real NaNs are caught after prediction instead.
+    torch.distributions.Distribution.set_default_validate_args(False)
+
     dynamic_model.scNODE._sampleGaussian = lambda self, mean, std: sample_gaussian(mean, std)
     dynamic_model.scNODE.vaeReconstruct = vae_reconstruct
     running.sampleGaussian = sample_gaussian
@@ -409,6 +416,9 @@ def run(args):
             path_times = [time_of[d] for d in all_days if start_day <= d <= target_day]
             predicted = predict(model, picked, path_times, device)
             recon = reconstruct(model, picked, device, seed)   # same start cells, no ODE step
+            if not (np.isfinite(predicted).all() and np.isfinite(recon).all()):
+                raise RuntimeError("seed {}: the model produced NaN/inf predictions, so training "
+                                   "diverged; nothing was saved for this seed".format(seed))
             copy_start = start_cells[draw.choice(len(start_cells), k, replace=few_start_cells)]
 
             def score(cells):
