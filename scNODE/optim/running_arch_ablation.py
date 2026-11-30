@@ -6,13 +6,15 @@ Author:
     Jiaqi Zhang <jiaqi_zhang2@brown.edu>
 '''
 import torch
+import torch.nn as nn
 from tqdm import tqdm
 import numpy as np
 import itertools
 
 from model.layer import LinearNet, LinearVAENet
-from model.residual_layer import ResidualVAENet, ResidualLinearNet
-from optim.layer_arch_ablation import AblationVAENet, AblationDecoder
+from optim.layer_arch_ablation import (
+    AblationVAENet, AblationDecoder, ResidualVAENet, ResidualLinearNet, DeterministicVAENet
+)
 from model.diff_solver import ODE
 from model.dynamic_model import scNODE
 from optim.loss_func import SinkhornLoss, MSELoss, NegBinLoss, NonLesionalAlignmentLoss
@@ -24,63 +26,66 @@ def constructscNODEModel(
         n_genes, latent_dim,
         enc_latent_list=None, dec_latent_list=None, drift_latent_size=[64],
         latent_enc_act="none", latent_dec_act="relu", drift_act="relu",
-        ode_method="euler", architecture="baseline", dropout_p=0.1
+        ode_method="euler", architecture="baseline", dropout_p=0.1, fixed_std=1e-3
 ):
     '''
-    Construct scNODE model.
+    Construct scNODE model, with the encoder/decoder chosen by `architecture`.
     :param n_genes (int): Number of genes.
-    :param latent_dim (int): Latent diemension.
-    :param enc_latent_list (None or list): VAE encoder hidden layer size. Either None indicates no hidden layers or a
-                                           list of integers representing size of every hidden layers.
-    :param dec_latent_list (None or list): VAE decoder hidden layer size. Either None indicates no hidden layers or a
-                                           list of integers representing size of every hidden layers.
-    :param drift_latent_size (None or list): ODE solver drift network hidden layer size. Either None indicates no hidden
-                                             layers or a list of integers representing size of every hidden layers.
-    :param latent_enc_act (str): Activation function for VAE encoder.
-    :param latent_dec_act (str): Activation function for VAE decoder.
-    :param drift_act (str): Activation function for ODE solver drift network.
-    :param ode_method (str): ODE solver method. Default as "euler". See torchdiffeq documentation for more details.
-    :param architecture (str): "baseline", "residual", "layernorm", "dropout", or "gelu".
-    :param dropout_p (float): Dropout probability for architecture="dropout" only.
+    :param latent_dim (int): Latent dimension.
+    :param enc_latent_list (None or list): Encoder hidden layer sizes (None for no hidden layers).
+    :param dec_latent_list (None or list): Decoder hidden layer sizes (None for no hidden layers).
+    :param drift_latent_size (None or list): Drift network hidden layer sizes (None for no hidden layers).
+    :param latent_enc_act (str): Encoder activation function.
+    :param latent_dec_act (str): Decoder activation function.
+    :param drift_act (str): Drift network activation function.
+    :param ode_method (str): ODE solver method, "euler" by default. See the torchdiffeq docs.
+    :param architecture (str): Which encoder/decoder to use:
+        "baseline"       the original scNODE networks
+        "deterministic"  original networks, but the encoder's std is fixed to `fixed_std`
+        "layernorm", "dropout", "gelu", "residual"
+                         a change to the hidden layers of both networks (see layer_arch_ablation.py)
+    :param dropout_p (float): Dropout probability, only used when architecture="dropout".
+    :param fixed_std (float): Encoder std, only used when architecture="deterministic".
     :return: (torch.Model) scNODE model.
     '''
-    if architecture not in ("baseline", "residual", "layernorm", "dropout", "gelu"):
-        raise ValueError("Unknown architecture: {}".format(architecture))
-    if architecture == "residual":
-        if not enc_latent_list or not dec_latent_list:
-            raise ValueError("Residual encoder/decoder require nonempty hidden size lists")
-        encoder_class, decoder_class = ResidualVAENet, ResidualLinearNet
-        latent_encoder = encoder_class(n_genes, enc_latent_list, latent_dim, latent_enc_act)
-        obs_decoder = decoder_class(latent_dim, dec_latent_list, n_genes, latent_dec_act)
-    elif architecture == "baseline":
+    if architecture == "baseline":
         latent_encoder = LinearVAENet(n_genes, enc_latent_list, latent_dim, latent_enc_act)
         obs_decoder = LinearNet(latent_dim, dec_latent_list, n_genes, latent_dec_act)
-    else:
+
+    elif architecture == "deterministic":
+        latent_encoder = DeterministicVAENet(n_genes, enc_latent_list, latent_dim, latent_enc_act,
+                                             fixed_std=fixed_std)
+        obs_decoder = LinearNet(latent_dim, dec_latent_list, n_genes, latent_dec_act)
+
+    elif architecture == "residual":
         if not enc_latent_list or not dec_latent_list:
-            raise ValueError("{} requires nonempty encoder and decoder hidden layers".format(architecture))
-        latent_encoder = AblationVAENet(
-            n_genes, enc_latent_list, latent_dim, latent_enc_act,
-            variant=architecture, dropout_p=dropout_p
-        )
-        obs_decoder = AblationDecoder(
-            latent_dim, dec_latent_list, n_genes, latent_dec_act,
-            variant=architecture, dropout_p=dropout_p
-        )
-    diffeq_drift_net = LinearNet(
-        input_dim=latent_dim, latent_size_list=drift_latent_size, output_dim=latent_dim, act_name=drift_act
-    )  # drift network
-    diffeq_decoder = ODE(
-        input_dim=latent_dim, drift_net=diffeq_drift_net, ode_method=ode_method
-    )  # ODE solver
-    latent_ode_model = scNODE(
+            raise ValueError("residual needs hidden layers in both the encoder and the decoder")
+        latent_encoder = ResidualVAENet(n_genes, enc_latent_list, latent_dim, latent_enc_act)
+        obs_decoder = ResidualLinearNet(latent_dim, dec_latent_list, n_genes, latent_dec_act)
+
+    elif architecture in ("layernorm", "dropout", "gelu"):
+        if not enc_latent_list or not dec_latent_list:
+            raise ValueError("{} needs hidden layers in both the encoder and the decoder".format(architecture))
+        latent_encoder = AblationVAENet(n_genes, enc_latent_list, latent_dim, latent_enc_act,
+                                        variant=architecture, dropout_p=dropout_p)
+        obs_decoder = AblationDecoder(latent_dim, dec_latent_list, n_genes, latent_dec_act,
+                                      variant=architecture, dropout_p=dropout_p)
+
+    else:
+        raise ValueError("Unknown architecture: {}".format(architecture))
+
+    # The ODE part is the same for every architecture
+    drift_net = LinearNet(input_dim=latent_dim, latent_size_list=drift_latent_size,
+                          output_dim=latent_dim, act_name=drift_act)
+    diffeq_decoder = ODE(input_dim=latent_dim, drift_net=drift_net, ode_method=ode_method)
+    return scNODE(
         input_dim=n_genes,
         latent_dim=latent_dim,
         output_dim=n_genes,
         latent_encoder=latent_encoder,
         diffeq_decoder=diffeq_decoder,
-        obs_decoder=obs_decoder
+        obs_decoder=obs_decoder,
     )
-    return latent_ode_model
 
 # =============================================
 

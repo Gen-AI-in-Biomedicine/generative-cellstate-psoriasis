@@ -96,6 +96,10 @@ No simple method predicts a new patient's Day 14 — this is the gap the trained
 | `layernorm` | Adds `nn.LayerNorm` after hidden linear transformations, before activation | Layer Normalization (Ba et al., 2016) can stabilize activations and optimization independently of minibatch statistics. |
 | `dropout` | Adds `nn.Dropout` after hidden activations | Dropout (Srivastava et al., 2014) reduces co-adaptation and may limit overfitting to patient-specific transcriptional patterns. |
 | `gelu` | Replaces hidden activations with `nn.GELU` | GELU (Hendrycks and Gimpel, 2016) provides a smooth, input-dependent nonlinearity that may improve learned representations. |
+| `residual` | Identity skip connections between equal-width hidden layers (`ResidualVAENet`, `ResidualLinearNet`); same parameter count as baseline | Residual connections (He et al., 2016) ease optimization of deeper encoders/decoders. Requires ≥2 equal-width hidden layers, e.g. `[50, 50]`. |
+| `deterministic` | Encoder std fixed to a small constant (`fixed_std=1e-3`) instead of learned; decoder unchanged | Tests whether the variational (stochastic) latent helps the ODE, versus a plain autoencoder. |
+
+**Caveat:** scNODE's configs use `latent_enc_act="none"`, i.e. the encoder's hidden layers are linear. Under that setting `gelu` *adds* a nonlinearity to the encoder (rather than swapping one), and `residual` only reparameterizes a linear map in the encoder. Encoder nonlinearity (`latent_enc_act="relu"`) is therefore worth testing as its own ablation.
 
 All variants preserve the original encoder's `(mu, std)` interface and the decoder's output dimensions, allowing integration without modifying `dynamic_model.py` or the loss functions.
 
@@ -109,8 +113,9 @@ All variants preserve the original encoder's `(mu, std)` interface and the decod
 
 | Parameter | Default | Ablation values | Effect |
 |---|---|---|---|
-| `architecture` | `"baseline"` | `"layernorm"`, `"dropout"`, `"gelu"`, `"residual"` | Selects the encoder–decoder architecture while retaining the neural ODE. |
+| `architecture` | `"baseline"` | `"layernorm"`, `"dropout"`, `"gelu"`, `"residual"`, `"deterministic"` | Selects the encoder–decoder architecture while retaining the neural ODE. |
 | `dropout_p` | `0.1` | `0.1`, `0.2` | Controls dropout probability when `architecture="dropout"`. |
+| `fixed_std` | `1e-3` | `1e-3` | Encoder std when `architecture="deterministic"`. |
 | `latent_dim` | Existing required argument | `16`, `32`, `64` | Tests whether latent representation capacity affects reconstruction and temporal prediction. |
 
 Architecture experiments will retain the original reconstruction and distribution-matching objectives, with training settings and evaluation splits held fixed. Each modification will initially be evaluated independently.
@@ -147,6 +152,10 @@ The per-iteration loss log is extended from 3 entries to 4: `[total, ot, dynamic
 | Layer Normalization | `architecture="layernorm"` | Stabilizes hidden activations and may improve representation learning. |
 | Dropout | `architecture="dropout"`, `dropout_p=0.1/0.2` | Reduces overfitting to patient-specific transcriptional patterns and may improve generalization. |
 | GELU activation | `architecture="gelu"` | Tests whether smoother nonlinear activations improve latent feature representations. |
+| Residual connections | `architecture="residual"` | Tests whether skip connections help optimize deeper encoders/decoders at equal parameter count. |
+| Deterministic encoder | `architecture="deterministic"` | Tests whether a stochastic latent space helps ODE extrapolation versus a plain autoencoder. |
+| Encoder nonlinearity | `latent_enc_act="relu"` (vs. `"none"`) | Tests whether a nonlinear encoder captures cell-state structure the linear one misses. |
+| Linear decoder | `dec_latent_list=None` | Single linear map from latent to genes; weights act as interpretable gene loadings per latent dimension. |
 | Latent dimensionality | `latent_dim=16/32/64` | Examines the tradeoff between preserving transcriptional information and limiting model complexity. |
 
 ---
@@ -160,3 +169,4 @@ The per-iteration loss log is extended from 3 entries to 4: `[total, ot, dynamic
 5. Layer Normalization: Ba, J. L., Kiros, J. R., & Hinton, G. E. (2016). Layer Normalization. *arXiv:1607.06450*. https://arxiv.org/abs/1607.06450
 6. Dropout: Srivastava, N., Hinton, G., Krizhevsky, A., Sutskever, I., & Salakhutdinov, R. (2014). Dropout: A Simple Way to Prevent Neural Networks from Overfitting. *Journal of Machine Learning Research*, 15(56), 1929–1958. https://www.jmlr.org/papers/v15/srivastava14a.html
 7. GELU: Hendrycks, D., & Gimpel, K. (2016). Gaussian Error Linear Units (GELUs). *arXiv:1606.08415*. https://arxiv.org/abs/1606.08415
+8. Residual connections: He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep Residual Learning for Image Recognition. *CVPR*. https://arxiv.org/abs/1512.03385
