@@ -13,6 +13,10 @@ Figure 2 (training_budget.png, needs --long): scNODE minus copy_start ("no chang
 matched by seed, for the default and the longer training. Below zero = better than
 predicting no change at all.
 
+Figure 3 (vae_vs_ode.png): for baseline scNODE, the VAE round trip alone (start
+cells encoded and decoded, no ODE step) and the full model, each minus copy_start.
+Where the full model sits above the round trip, the ODE step made predictions worse.
+
 Each figure has a W2 panel and an MMD panel (lower is better for both), and a CSV
 with the plotted numbers next to it.
 """
@@ -206,6 +210,27 @@ def budget_figure(main, long, ref_latent, out_dir, long_label):
              os.path.join(out_dir, "training_budget"))
 
 
+def vae_vs_ode_figure(main, long, ref_latent, out_dir, long_label):
+    parts = []
+    runs = [("default training", main)] + ([(long_label, long)] if long is not None else [])
+    for run_label, df in runs:
+        copy_start = scores(df, "copy_start")
+        for method, name in [("vae_recon_start", "VAE round trip only"), ("model", "Full model (VAE + ODE)")]:
+            values = scores(df, method, "baseline", ref_latent)
+            if values.empty:
+                continue
+            diff = (values - copy_start.reindex(values.index)).dropna()
+            parts.append(summarize(with_lopo_mean(diff), "{}, {}".format(name, run_label)))
+    if not parts:
+        print("No recon rows found (runs from before they were added); skipping figure 3")
+        return
+    dot_plot(pd.concat(parts, ignore_index=True),
+             "Where the error comes from: VAE round trip vs. full model (baseline, latent {})".format(ref_latent),
+             "Each minus copy_start, matched by seed; below 0 = better than no change.\n"
+             "Round trip = start cells encoded and decoded with no ODE step.",
+             os.path.join(out_dir, "vae_vs_ode"))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--main", required=True, help="run folder with the default-training ablations")
@@ -218,8 +243,10 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     main_df = load(args.main)
     ablation_figure(main_df, args.ref_latent, args.out)
-    if args.long:
-        budget_figure(main_df, load(args.long), args.ref_latent, args.out, args.long_label)
+    long_df = load(args.long) if args.long else None
+    if long_df is not None:
+        budget_figure(main_df, long_df, args.ref_latent, args.out, args.long_label)
+    vae_vs_ode_figure(main_df, long_df, args.ref_latent, args.out, args.long_label)
 
 
 if __name__ == "__main__":
