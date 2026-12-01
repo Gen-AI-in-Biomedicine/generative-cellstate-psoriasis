@@ -1,0 +1,84 @@
+{
+  "task": {
+    "split": "forecast_d14",
+    "config": "relu_enc",
+    "latent_dim": 32,
+    "seed": 0
+  },
+  "task_id": 2,
+  "n_hvg": 2000,
+  "metrics": [
+    {
+      "target_day": 14,
+      "n_true": 16999,
+      "k": 16999,
+      "model": {
+        "pca_sinkhorn_w2": 34.24186594068965,
+        "pca_exact_w2": 9.834602233944542,
+        "pca_mmd": 0.018699540170219353,
+        "gene_sinkhorn_w2": 113.33752304435816,
+        "gene_exact_w2": 15.96523960120863,
+        "gene_mmd": 0.04208306897238723
+      },
+      "vae_recon_start": {
+        "pca_sinkhorn_w2": 35.82102082528849,
+        "pca_exact_w2": 10.016790844784138,
+        "pca_mmd": 0.020454451266000873,
+        "gene_sinkhorn_w2": 115.71598032432321,
+        "gene_exact_w2": 16.126514921281178,
+        "gene_mmd": 0.03849245379632793
+      },
+      "noise_floor": {
+        "pca_sinkhorn_w2": 17.42058122183642,
+        "pca_exact_w2": 6.628559373991387,
+        "pca_mmd": -2.161905407449538e-05,
+        "gene_sinkhorn_w2": 136.60063016972046,
+        "gene_exact_w2": 16.9139623981192,
+        "gene_mmd": -1.5178788139946775e-05
+      },
+      "copy_start": {
+        "pca_sinkhorn_w2": 33.60889950227282,
+        "pca_exact_w2": 9.699642089894002,
+        "pca_mmd": 0.01839049439275242,
+        "gene_sinkhorn_w2": 168.21282942167255,
+        "gene_exact_w2": 19.20663433682132,
+        "gene_mmd": 0.011738540010069465
+      }
+    }
+  ],
+  "final_loss": [
+    140.1260986328125,
+    139.2300262451172,
+    8.960708618164062,
+    0.0
+  ],
+  "train_minutes": 1.0056381225585938,
+  "total_minutes": 1.465540893872579,
+  "device": "cuda",
+  "model": {
+    "enc_hidden": [
+      50
+    ],
+    "dec_hidden": [
+      50
+    ],
+    "drift_hidden": [
+      50,
+      50
+    ],
+    "dec_act": "relu",
+    "drift_act": "relu",
+    "fixed_std": 0.001,
+    "dropout_p": 0.1,
+    "time_scale": "index"
+  },
+  "train": {
+    "pretrain_iters": 200,
+    "pretrain_lr": 0.001,
+    "epochs": 10,
+    "iters": 100,
+    "batch_size": 32,
+    "lr": 0.001,
+    "latent_coeff": 0.1
+  }
+}

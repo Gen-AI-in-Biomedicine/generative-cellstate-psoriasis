@@ -1,0 +1,121 @@
+{
+  "task": {
+    "split": "lopo_P1",
+    "config": "baseline",
+    "latent_dim": 32,
+    "seed": 0
+  },
+  "task_id": 2,
+  "n_hvg": 2000,
+  "metrics": [
+    {
+      "target_day": 3,
+      "n_true": 5162,
+      "k": 5161,
+      "model": {
+        "pca_sinkhorn_w2": 40.86487561461165,
+        "pca_exact_w2": 11.483868531579478,
+        "pca_mmd": 0.04247751889632756,
+        "gene_sinkhorn_w2": 132.23371959703562,
+        "gene_exact_w2": 17.77015424118574,
+        "gene_mmd": 0.07258735640835379
+      },
+      "vae_recon_start": {
+        "pca_sinkhorn_w2": 40.17097859009905,
+        "pca_exact_w2": 11.389700950475902,
+        "pca_mmd": 0.04327562618367353,
+        "gene_sinkhorn_w2": 131.58187497768472,
+        "gene_exact_w2": 17.713874307724748,
+        "gene_mmd": 0.07303885239703267
+      },
+      "noise_floor": {
+        "pca_sinkhorn_w2": 18.83147265428726,
+        "pca_exact_w2": 6.7939660970356215,
+        "pca_mmd": 0.00012436797032022717,
+        "gene_sinkhorn_w2": 158.02634595047545,
+        "gene_exact_w2": 18.17132100880583,
+        "gene_mmd": 4.13579209441739e-05
+      },
+      "copy_start": {
+        "pca_sinkhorn_w2": 43.71311605193592,
+        "pca_exact_w2": 11.894123379255033,
+        "pca_mmd": 0.04968253317273519,
+        "gene_sinkhorn_w2": 189.11320381102,
+        "gene_exact_w2": 21.000380112606056,
+        "gene_mmd": 0.029293066499332165
+      }
+    },
+    {
+      "target_day": 14,
+      "n_true": 4807,
+      "k": 4807,
+      "model": {
+        "pca_sinkhorn_w2": 59.13772948716815,
+        "pca_exact_w2": 12.870052658180837,
+        "pca_mmd": 0.08726551274991601,
+        "gene_sinkhorn_w2": 147.38270649771613,
+        "gene_exact_w2": 18.483860421839054,
+        "gene_mmd": 0.09998316568625298
+      },
+      "vae_recon_start": {
+        "pca_sinkhorn_w2": 71.66297182226913,
+        "pca_exact_w2": 13.784732845605683,
+        "pca_mmd": 0.12299701440346966,
+        "gene_sinkhorn_w2": 160.54537208331374,
+        "gene_exact_w2": 19.160373309120697,
+        "gene_mmd": 0.12466227690241438
+      },
+      "noise_floor": {
+        "pca_sinkhorn_w2": 15.861775086190354,
+        "pca_exact_w2": 6.137458820292843,
+        "pca_mmd": -0.00011812765026986138,
+        "gene_sinkhorn_w2": 142.7817851696456,
+        "gene_exact_w2": 17.193341573481014,
+        "gene_mmd": -7.909519291449119e-05
+      },
+      "copy_start": {
+        "pca_sinkhorn_w2": 83.94396654821287,
+        "pca_exact_w2": 14.747642562932516,
+        "pca_mmd": 0.13657432102806255,
+        "gene_sinkhorn_w2": 230.3752355369977,
+        "gene_exact_w2": 22.750168735588858,
+        "gene_mmd": 0.08025214166123162
+      }
+    }
+  ],
+  "final_loss": [
+    138.37295532226562,
+    137.82333374023438,
+    5.4962592124938965,
+    0.0
+  ],
+  "train_minutes": 6.38749109506607,
+  "total_minutes": 7.3572439551353455,
+  "device": "cuda",
+  "model": {
+    "enc_hidden": [
+      50
+    ],
+    "dec_hidden": [
+      50
+    ],
+    "drift_hidden": [
+      50,
+      50
+    ],
+    "dec_act": "relu",
+    "drift_act": "relu",
+    "fixed_std": 0.001,
+    "dropout_p": 0.1,
+    "time_scale": "index"
+  },
+  "train": {
+    "pretrain_iters": 200,
+    "pretrain_lr": 0.001,
+    "epochs": 50,
+    "iters": 100,
+    "batch_size": 32,
+    "lr": 0.001,
+    "latent_coeff": 0.1
+  }
+}
