@@ -7,7 +7,15 @@ We compare these encoder/decoder setups:
   relu_enc       the encoder's hidden layers use ReLU
   dropout        dropout after the hidden layers of the encoder and decoder
 
-and try baseline at several latent sizes. Each model is also scored with its ODE
+and try baseline at several latent sizes. Optional settings for any config:
+  --kl-coeff X           add a KL prior on the latent space (a beta-VAE; scNODE's default is 0)
+  --center-by-patient    train on each patient's cells minus that patient's day-0 mean, so
+                         the ODE learns change from each patient's own baseline; predictions
+                         get the patient's day-0 mean added back (implies --dec-output-linear)
+  --dec-output-linear    drop the decoder's final ReLU (needed for centered data; also a
+                         control on its own)
+
+Each model is also scored with its ODE
 step skipped (the "recon" rows: start cells encoded and decoded straight back),
 which shows how much of the error comes from the VAE itself. Everything is scored the same way as
 the team's PCA / scVI baselines (data_benchmarking/BASELINE_PARAMETERS.md), using
@@ -161,6 +169,7 @@ def time_points(days, scale):
 def train_model(cells_by_day, times, config, latent_dim, model_settings, train_settings, device):
     """Build one scNODE model and train it."""
     import torch
+    import torch.nn as nn
     from optim.running_arch_ablation import constructscNODEModel, scNODETrainWithPreTrain
 
     train_data = [torch.tensor(x, dtype=torch.float32, device=device) for x in cells_by_day]
@@ -178,7 +187,13 @@ def train_model(cells_by_day, times, config, latent_dim, model_settings, train_s
         fixed_std=model_settings["fixed_std"],
         dropout_p=model_settings.get("dropout_p", 0.1),
         **CONFIGS[config]
-    ).to(device)
+    )
+    if model_settings.get("dec_output_linear") or model_settings.get("center_by_patient"):
+        # The decoder ends Linear -> ReLU, so it can't output negative values, which
+        # centered data has. Drop that last ReLU (the hidden layers keep theirs).
+        if not isinstance(model.obs_decoder.net[-1], nn.Linear):
+            model.obs_decoder.net[-1] = nn.Identity()
+    model = model.to(device)
 
     model, losses, *_ = scNODETrainWithPreTrain(
         train_data, train_tps, model,
@@ -189,6 +204,7 @@ def train_model(cells_by_day, times, config, latent_dim, model_settings, train_s
         lr=train_settings["lr"],
         pretrain_iters=train_settings["pretrain_iters"],
         pretrain_lr=train_settings["pretrain_lr"],
+        kl_coeff=train_settings.get("kl_coeff", 0.0),
     )
     model.eval()
     return model, losses
@@ -208,6 +224,29 @@ def predict(model, start_cells, times, device):
         z0 = mu + torch.randn_like(mu) * std
         trajectory = model.obs_decoder(model.diffeq_decoder(z0, torch.tensor(times, dtype=torch.float32)))
     return trajectory[:, -1, :].double().cpu().numpy()
+
+
+def patient_baselines(expr, patient, day, train, start_day):
+    """Each patient's mean expression over their training cells on the start day.
+
+    A patient with no start-day cells (P3 has no day 0) gets the mean over all
+    start-day training cells instead.
+    """
+    on_start_day = train & (day == start_day)
+    overall = expr[on_start_day].mean(axis=0)
+    baselines = {}
+    for p in np.unique(patient[train]):
+        rows = on_start_day & (patient == p)
+        baselines[p] = expr[rows].mean(axis=0) if rows.any() else overall
+    return baselines
+
+
+def center(cells, patients, baselines):
+    """Subtract each cell's patient baseline (float32 copy)."""
+    out = np.asarray(cells, dtype=np.float32).copy()
+    for p in np.unique(patients):
+        out[patients == p] -= baselines[p].astype(np.float32)
+    return out
 
 
 def reconstruct(model, start_cells, device, seed):
@@ -297,6 +336,8 @@ def plan(args):
             "fixed_std": args.fixed_std,
             "dropout_p": args.dropout_p,
             "time_scale": args.time_scale,
+            "center_by_patient": args.center_by_patient,
+            "dec_output_linear": args.dec_output_linear,
         },
         "train": {
             "pretrain_iters": args.pretrain_iters,
@@ -306,6 +347,7 @@ def plan(args):
             "batch_size": args.batch_size,
             "lr": args.lr,
             "latent_coeff": args.latent_coeff,
+            "kl_coeff": args.kl_coeff,
         },
         "eval": {"n_pcs": args.n_pcs},
         "seeds": args.seeds,
@@ -371,6 +413,7 @@ def run(args):
         return
 
     hvg, expr, pca, _ = shared_space(adata, train, manifest["eval"]["n_pcs"])   # expr: lognorm HVGs
+    patient = adata.obs["patient"].astype(str).values
     del adata
 
     all_days = sorted(np.unique(day[train | test]).tolist())   # 0, 3, 14
@@ -380,7 +423,17 @@ def run(args):
     test_days = [d for d in sorted(np.unique(day[test]).tolist())
                  if (test & (day == d)).sum() >= MIN_TEST_CELLS]
     start_cells = expr[start]
-    cells_by_day = [expr[train & (day == d)] for d in train_days]
+    start_patients = patient[start]
+    centered = manifest["model"].get("center_by_patient", False)
+    if centered:
+        baselines = patient_baselines(expr, patient, day, train, start_day)
+        cells_by_day = [center(expr[train & (day == d)], patient[train & (day == d)], baselines)
+                        for d in train_days]
+        model_start_cells = center(start_cells, start_patients, baselines)
+        print("Centering by patient: baselines for {}".format(sorted(baselines)), flush=True)
+    else:
+        cells_by_day = [expr[train & (day == d)] for d in train_days]
+        model_start_cells = start_cells
 
     print("Data ready in {:.0f}s: {} genes, train days {} with {} cells, {} start cells, test days {}".format(
         time.time() - started, expr.shape[1], train_days, [len(x) for x in cells_by_day],
@@ -412,10 +465,16 @@ def run(args):
             # to the baselines'
             draw = np.random.default_rng(10000 + seed)
             few_start_cells = len(start_cells) < k
-            picked = start_cells[draw.choice(len(start_cells), k, replace=few_start_cells)]
+            picked_idx = draw.choice(len(start_cells), k, replace=few_start_cells)
+            picked = model_start_cells[picked_idx]
             path_times = [time_of[d] for d in all_days if start_day <= d <= target_day]
             predicted = predict(model, picked, path_times, device)
             recon = reconstruct(model, picked, device, seed)   # same start cells, no ODE step
+            if centered:
+                # back to each picked cell's own patient scale
+                offset = np.stack([baselines[p] for p in start_patients[picked_idx]])
+                predicted = predicted + offset
+                recon = recon + offset
             if not (np.isfinite(predicted).all() and np.isfinite(recon).all()):
                 raise RuntimeError("seed {}: the model produced NaN/inf predictions, so training "
                                    "diverged; nothing was saved for this seed".format(seed))
@@ -507,6 +566,11 @@ def main():
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--latent-coeff", type=float, default=0.1)
+    p.add_argument("--kl-coeff", type=float, default=0.0, help="KL prior weight (beta-VAE); 0 = scNODE default")
+    p.add_argument("--center-by-patient", action="store_true",
+                   help="train on cells minus each patient's day-0 mean; add it back to predictions")
+    p.add_argument("--dec-output-linear", action="store_true",
+                   help="drop the decoder's final ReLU (implied by --center-by-patient)")
     # Evaluation
     p.add_argument("--n-pcs", type=int, default=50)
 
