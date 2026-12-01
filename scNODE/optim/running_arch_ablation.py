@@ -6,6 +6,7 @@ Author:
     Jiaqi Zhang <jiaqi_zhang2@brown.edu>
 '''
 import torch
+import torch.nn as nn
 from tqdm import tqdm
 import numpy as np
 import itertools
@@ -87,7 +88,7 @@ def constructscNODEModel(
 def scNODETrainWithPreTrain(
         train_data, train_tps, latent_ode_model, latent_coeff, epochs,
         iters, batch_size, lr, pretrain_iters=200, pretrain_lr=1e-3, kl_coeff=0.0,
-        recon_loss="mse", blur=0.05, nonlesional_ref=None, align_coeff=0.1
+        recon_loss="mse", blur=0.05, nonlesional_ref=None, align_coeff=0.1, align_tp=None
 ):
     '''
     Train scNODE model.
@@ -109,6 +110,10 @@ def scNODETrainWithPreTrain(
         shape (n_nonlesional_cells, n_genes). If provided, adds an alignment loss pulling predicted
         latents at the final time point toward the non-lesional centroid (targets RQ3).
     :param align_coeff (float): Weight for the non-lesional alignment loss. Default 0.1.
+    :param align_tp (float or None): Time point whose predicted latents are pulled toward the non-lesional
+        centroid. None keeps the old behaviour (last *training* time point). Pass the end-of-treatment time
+        point (e.g. day 14) explicitly: in a forecasting split it is not a training time point, so the ODE
+        is integrated on to it just for this loss.
     :return:
         (torch.Model) Trained scNODE model.
         (list) Training Loss at each iteration.
@@ -207,7 +212,18 @@ def scNODETrainWithPreTrain(
             if nonlesional_ref is not None:
                 nl_mu, _ = latent_ode_model.latent_encoder(nonlesional_ref)
                 nl_centroid = nl_mu.mean(dim=0)
-                align_loss = NonLesionalAlignmentLoss(latent_seq, nl_centroid, last_tp_idx=-1)
+                train_tp_list = [float(t) for t in train_tps]
+                if align_tp is None:
+                    align_latent = latent_seq                           # old behaviour: last training tp
+                elif float(align_tp) in train_tp_list:
+                    i = train_tp_list.index(float(align_tp))
+                    align_latent = latent_seq[:, i:i + 1, :]
+                else:
+                    # Target tp is not a training tp (e.g. day 14 in forecast_d14): integrate the ODE from
+                    # the same initial latents to align_tp.
+                    t_ext = torch.tensor([train_tp_list[0], float(align_tp)], dtype=latent_seq.dtype)
+                    align_latent = latent_ode_model.diffeq_decoder(latent_seq[:, 0, :], t_ext)[:, -1:, :]
+                align_loss = NonLesionalAlignmentLoss(align_latent, nl_centroid, last_tp_idx=-1)
                 loss = loss + align_coeff * align_loss
             epoch_pbar.set_postfix(
                 {"Loss": "{:.3f} | OT={:.3f}, Dyn={:.3f}, Align={:.3f}".format(

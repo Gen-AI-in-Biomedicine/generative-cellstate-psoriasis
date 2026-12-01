@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+
+# Slurm logs
+data_benchmarking/logs/
+logs/
+
+# Local tooling / assistant config (not part of the project)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
