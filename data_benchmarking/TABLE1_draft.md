@@ -2,7 +2,7 @@
 
 PCA-space Wasserstein-2, lower is better. In brackets: share of the gap between "no change" and the noise floor that the method closes (negative = worse than no change).
 Mean over 3 evaluation seeds; new-patient tasks are also averaged over 4 LOPO folds (P1, P2, P4, P5).
-Data: Delta rebuild (159,113 cells). Baselines: 05_pca_baselines.py / 09_scvi_baseline.py. scNODE: 10_scnode.py runs (shailja branch, all_runs.csv).
+Data: Delta rebuild (159,113 cells). Baselines: 05_pca_baselines.py / 09_scvi_baseline.py. scNODE: Shailja's 10_scnode.py runs (shailja branch, all_runs.csv).
 
 | Method | Day-3 holdout | Day-14 forecast | New patient, day 3 | New patient, day 14 |
 |---|---|---|---|---|
