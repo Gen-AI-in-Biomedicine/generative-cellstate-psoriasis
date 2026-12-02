@@ -42,4 +42,28 @@ Same metric; brackets = % of that patient's gap from "no change" to the noise fl
 
 ## PCA-space MMD (lower is better)
 
-| Method | Day-3 holdout | Day-14 forecast | New patient, day 3 |
+| Method | Day-3 holdout | Day-14 forecast | New patient, day 3 | New patient, day 14 |
+|---|---|---|---|---|
+| Noise floor (best possible) | 0.0000 | -0.0001 | 0.0000 | 0.0000 |
+| No change (day-0 cells) | 0.0046 | 0.0182 | 0.0270 | 0.0835 |
+| Copy day-14 cells | 0.0106 | – | – | – |
+| Copy day-3 cells | – | 0.0113 | – | – |
+| Mixture of day 0 + day 14 | 0.0026 | – | – | – |
+| Average shift (PCA) | 0.0031 | 0.0528 | 0.0341 | 0.0956 |
+| OT interpolation (PCA) | 0.0030 | – | – | – |
+| scVI: no change | 0.0035 | 0.0170 | 0.0242 | 0.0804 |
+| scVI: average shift | 0.0032 | 0.0180 | 0.0282 | 0.0831 |
+| scVI: OT interpolation | 0.0027 | – | – | – |
+| scNODE (control) | 0.0139 | 0.0233 | 0.0357 | 0.0869 |
+| scNODE + blur 0.01 | 0.0146 | 0.0220 | 0.0365 | 0.0866 |
+| scNODE + NL alignment 0.1 | 0.0144 | 0.0226 | 0.0362 | 0.0868 |
+| scNODE + NB loss | 0.0180 | 0.0238 | 0.0401* | 0.0649* |
+
+## Notes
+
+- \* = 3 folds only (see below).
+
+- scVI rows decode through scVI, which pulls cells slightly toward the average and flatters every scVI row. Compare scVI methods with "scVI: no change", not with the PCA "no change".
+- scNODE + NB loss: new-patient columns average only 3 folds, because the lopo_P5 run failed (encoder std reached 0). P5 is the hardest day-14 fold (scNODE control 15.37 vs 11.5-13.5 for the others), so leaving it out makes this row look better than it is: its new-patient numbers are NOT comparable with the 4-fold rows.
+- Fold-to-fold spread on new-patient tasks is large (sd 1.5–2.0 W2 units), so report per-patient numbers alongside these means.
+- Our model (architecture track) gets its own row once its runs are scored with the same protocol.
