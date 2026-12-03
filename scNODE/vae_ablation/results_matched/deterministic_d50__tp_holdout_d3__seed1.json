@@ -1,0 +1,87 @@
+{
+  "task": {
+    "split": "tp_holdout_d3",
+    "config": "deterministic",
+    "latent_dim": 50,
+    "seed": 1
+  },
+  "task_id": 4,
+  "n_hvg": 2000,
+  "metrics": [
+    {
+      "target_day": 3,
+      "n_true": 18775,
+      "k": 18774,
+      "model": {
+        "pca_sinkhorn_w2": 27.625710921644192,
+        "pca_exact_w2": 7.931056862558569,
+        "pca_mmd": 0.01275101783487087,
+        "gene_sinkhorn_w2": 116.9007914649601,
+        "gene_exact_w2": 15.58477114686279,
+        "gene_mmd": 0.048355644634356376
+      },
+      "vae_recon_start": {
+        "pca_sinkhorn_w2": 27.419085369238125,
+        "pca_exact_w2": 7.902395009473475,
+        "pca_mmd": 0.011236686801839313,
+        "gene_sinkhorn_w2": 116.87078708968491,
+        "gene_exact_w2": 15.581327902763089,
+        "gene_mmd": 0.04561762639582301
+      },
+      "noise_floor": {
+        "pca_sinkhorn_w2": 19.05641161600868,
+        "pca_exact_w2": 6.801680665657444,
+        "pca_mmd": 9.388477675598139e-05,
+        "gene_sinkhorn_w2": 155.9251916762698,
+        "gene_exact_w2": 17.969257116874815,
+        "gene_mmd": 8.678851201582294e-05
+      },
+      "copy_start": {
+        "pca_sinkhorn_w2": 24.771220788087884,
+        "pca_exact_w2": 8.057679006603518,
+        "pca_mmd": 0.004518529246334779,
+        "gene_sinkhorn_w2": 168.70903879686705,
+        "gene_exact_w2": 18.97971453791876,
+        "gene_mmd": 0.0027212332725097266
+      }
+    }
+  ],
+  "final_loss": [
+    154.24832153320312,
+    149.46078491210938,
+    4.787537574768066,
+    0.0
+  ],
+  "train_minutes": 1.2221596837043762,
+  "total_minutes": 2.0632906635602315,
+  "device": "cuda",
+  "model": {
+    "enc_hidden": [
+      50
+    ],
+    "dec_hidden": [
+      50
+    ],
+    "drift_hidden": [
+      50,
+      50
+    ],
+    "dec_act": "relu",
+    "drift_act": "relu",
+    "fixed_std": 0.001,
+    "dropout_p": 0.1,
+    "time_scale": "index",
+    "center_by_patient": false,
+    "dec_output_linear": false
+  },
+  "train": {
+    "pretrain_iters": 200,
+    "pretrain_lr": 0.001,
+    "epochs": 10,
+    "iters": 100,
+    "batch_size": 32,
+    "lr": 0.001,
+    "latent_coeff": 1.0,
+    "kl_coeff": 0.0
+  }
+}
